@@ -489,7 +489,7 @@
     <div class="legend-item"><div class="legend-color" style="background:var(--color-active)"></div> Active Code</div>
     <div class="legend-item"><div class="legend-color" style="background:var(--color-cooldown)"></div> Cooldown</div>
     <div class="legend-item"><div class="legend-color" style="background:var(--color-partial)"></div> Truncated</div>
-    <div class="legend-item"><div class="legend-color" style="background:var(--color-buffer)"></div> Init Step</div>
+    <div class="legend-item"><div class="legend-color" style="background:var(--color-buffer)"></div> Init Window</div>
     <div class="legend-item"><div class="legend-color" style="background:rgba(239,68,68,0.3); border:1px solid var(--color-danger)"></div> AFK</div>
   </div>
 
@@ -655,8 +655,8 @@
     for (const a of afks) {
       totalAfkInWork += Math.max(0, Math.min(a.e, we) - Math.max(a.s, ws));
     }
-    const realTw = tw - totalAfkInWork;
-    const util = realTw > 0 ? Math.round(totalActive / realTw * 100) : 0;
+    const potentialActive = sessions.length * sd;
+    const yieldPct = potentialActive > 0 ? Math.round((totalActive / potentialActive) * 100) : 0;
 
     const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
     const inWork = nowMin >= ws && nowMin < we;
@@ -701,7 +701,7 @@
       ['Allocated', sessions.length],
       ['Execution', fmtD(totalActive)],
       ['Standby', fmtD(tw - totalActive - totalAfkInWork)],
-      ['Efficiency', util + '%']
+      ['Quota Yield', yieldPct + '%']
     ];
     $('stats').innerHTML = statsData.map(([l, v]) => 
       `<div class="stat-card">
