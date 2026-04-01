@@ -20,7 +20,7 @@
     --color-cooldown: #333;
     --color-partial: #facc15; /* Yellow warning */
     --color-buffer: #3b82f6; /* Blue */
-    --color-danger: #ef4444;
+    --color-danger: #ef4444; /* Red AFK */
     
     --glow: 0 0 10px rgba(74, 222, 128, 0.2);
     --glow-strong: 0 0 20px rgba(74, 222, 128, 0.4);
@@ -102,9 +102,30 @@
     border: 1px solid currentColor;
   }
 
+  #btn-opt {
+    background: transparent;
+    border: 1px solid var(--text-primary);
+    color: var(--text-primary);
+    padding: 6px 16px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: var(--radius);
+    transition: all 0.2s;
+    box-shadow: var(--glow);
+    z-index: 100;
+  }
+  
+  #btn-opt:hover {
+    background: rgba(74, 222, 128, 0.1);
+    box-shadow: var(--glow-strong);
+  }
+
   .controls {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 1.5rem;
     margin-bottom: 2rem;
     padding: 1.5rem;
@@ -142,6 +163,7 @@
     font-family: var(--font-mono);
     outline: none;
     transition: all 0.2s;
+    width: 100%;
   }
 
   input[type="time"]:focus {
@@ -355,6 +377,45 @@
     font-size: 12px;
     color: var(--text-muted);
   }
+
+  /* AFK Blocks styling */
+  .afk-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  
+  .afk-row input[type="time"] { padding: 4px 6px; font-size: 12px; }
+
+  .btn-icon {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    cursor: pointer;
+    border-radius: var(--radius);
+    height: 28px;
+    width: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .btn-icon:hover { border-color: var(--color-danger); color: var(--color-danger); }
+  
+  .btn-add {
+    background: transparent;
+    border: 1px dashed var(--border-color);
+    color: var(--text-secondary);
+    width: 100%;
+    padding: 6px;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    border-radius: var(--radius);
+  }
+  .btn-add:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-primary); border-style: solid; }
   
   @media(max-width: 768px) {
     .stats-grid { grid-template-columns: 1fr 1fr; }
@@ -374,9 +435,11 @@
   <div class="header">
     <div class="title-group">
       <h1>Claude Code Planner</h1>
-      <p>Terminal UI // Quota Optimizer</p>
     </div>
-    <div id="status-pill">SYS: STANDBY</div>
+    <div style="display:flex; gap:15px; align-items:center;">
+      <button id="btn-opt" onclick="optimize()">[ OPTIMIZE ]</button>
+      <div id="status-pill">SYS: STANDBY</div>
+    </div>
   </div>
 
   <div class="controls">
@@ -400,6 +463,11 @@
       <label>Warmup Buffer <span class="val"><span id="v-bf">5</span>m</span></label>
       <input type="range" id="bf" min="0" max="30" value="5" step="1">
     </div>
+    <div class="control-group" style="grid-column: 1 / -1; border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 0.5rem;">
+      <label>AFK Window(s) <span class="val" style="color:var(--color-danger)">[UNAVAILABLE]</span></label>
+      <div id="afk-list"></div>
+      <button class="btn-add" onclick="addAfkRow()">+ ADD AFK BLOCK</button>
+    </div>
   </div>
 
   <div class="stats-grid" id="stats">
@@ -422,6 +490,7 @@
     <div class="legend-item"><div class="legend-color" style="background:var(--color-cooldown)"></div> Cooldown</div>
     <div class="legend-item"><div class="legend-color" style="background:var(--color-partial)"></div> Truncated</div>
     <div class="legend-item"><div class="legend-color" style="background:var(--color-buffer)"></div> Init Step</div>
+    <div class="legend-item"><div class="legend-color" style="background:rgba(239,68,68,0.3); border:1px solid var(--color-danger)"></div> AFK</div>
   </div>
 
   <div class="section-title">Session Manifest</div>
@@ -434,62 +503,204 @@
   const toT = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
   const fmtD = m => { const h = Math.floor(m / 60), mn = m % 60; return h > 0 ? `${h}h${mn > 0 ? ' ' + mn + 'm' : ''}` : mn + 'm'; };
 
-  function calc(ws, we, sd, rp, bf) {
+  // AFK Logic
+  function addAfkRow(s = '12:00', e = '13:00') {
+    const div = document.createElement('div');
+    div.className = 'afk-row';
+    div.innerHTML = `
+      <input type="time" class="afk-start" value="${s}">
+      <span style="color:var(--text-muted)">-</span>
+      <input type="time" class="afk-end" value="${e}">
+      <button class="btn-icon" onclick="this.parentElement.remove(); render()">×</button>`;
+    
+    div.querySelectorAll('input').forEach(i => i.addEventListener('change', render));
+    $('afk-list').appendChild(div);
+    render();
+  }
+
+  function getAfkBlocks() {
+    const blocks = [];
+    document.querySelectorAll('.afk-row').forEach(row => {
+      const s = toMin(row.querySelector('.afk-start').value);
+      const e = toMin(row.querySelector('.afk-end').value);
+      if (s < e) blocks.push({ s, e });
+    });
+    blocks.sort((a,b) => a.s - b.s);
+    const merged = [];
+    for (const b of blocks) {
+      if (!merged.length) merged.push({s: b.s, e: b.e});
+      else {
+        const last = merged[merged.length-1];
+        if (b.s <= last.e) last.e = Math.max(last.e, b.e);
+        else merged.push({s: b.s, e: b.e});
+      }
+    }
+    return merged;
+  }
+
+  function checkAfkOverlap(s, e, afks) {
+    for (const afk of afks) {
+      if (s < afk.e && e > afk.s) return afk;
+    }
+    return null;
+  }
+
+  function calc(ws, we, sd, rp, bf, afks) {
     const out = []; let q = ws;
+    
+    function getNextStart(time) {
+      let t = time;
+      while(true) {
+        const o = afks.find(a => t >= a.s && t < a.e);
+        if (o) t = o.e; else break;
+      }
+      return t;
+    }
+
     while (q < we) {
+      q = getNextStart(q);
+      if (q >= we) break;
+      
       const s = q + bf;
       if (s >= we) break;
-      const e = Math.min(s + sd, we);
-      out.push({ s, e, partial: (e - s) < sd, q, resetAt: q + rp, idx: out.length + 1 });
+      
+      let e = Math.min(s + sd, we);
+      const overlap = checkAfkOverlap(s, e, afks);
+      
+      let partial = (e - s) < sd;
+      let skip = false;
+      
+      if (overlap) {
+        if (s >= overlap.s) { 
+          // Session is totally inside or starts at AFK
+          q = getNextStart(s);
+          continue; 
+        } else {
+          // Truncate at AFK start
+          e = overlap.s;
+          partial = true;
+          if (e - s < 5) {
+            // Less than 5 min, skip to after AFK
+            q = getNextStart(overlap.e);
+            continue;
+          }
+        }
+      }
+
+      out.push({ s, e, partial, q, resetAt: q + rp, idx: out.length + 1 });
       q += rp;
     }
     return out;
+  }
+
+  function optimize() {
+    const weMax = 1439; // 23:59 (End of day)
+    const sd = +$('sd').value;
+    const rp = Math.round(+$('rp').value * 60);
+    const bf = +$('bf').value;
+    const afks = getAfkBlocks();
+
+    let bestScore = -1;
+    let bestStart = 0;
+
+    // Scan every 5 minutes throughout the day (00:00 to 23:55)
+    // to find the absolute best time to start that maximizes active execution time.
+    for (let testWs = 0; testWs < 1440; testWs += 5) {
+      const sessions = calc(testWs, weMax, sd, rp, bf, afks);
+      
+      const totalActive = sessions.reduce((s, x) => s + (x.e - x.s), 0);
+      const untruncated = sessions.filter(s => !s.partial).length;
+      
+      // Maximize active time. Tie-breaker 1: Fewer truncated sessions. Tie-breaker 2: start earlier.
+      const score = totalActive + (untruncated * 0.1) - (testWs * 0.001); 
+      
+      if (score > bestScore) {
+        bestScore = score;
+        bestStart = testWs;
+      }
+    }
+
+    if (bestScore > -1) {
+      $('ws').value = toT(bestStart);
+      $('we').value = "23:59";
+      render();
+      
+      const btn = $('btn-opt');
+      btn.style.background = 'var(--text-primary)';
+      btn.style.color = 'var(--bg-main)';
+      btn.innerText = '[ OPTIMIZED ]';
+      setTimeout(() => {
+        btn.style.background = '';
+        btn.style.color = '';
+        btn.innerText = '[ OPTIMIZE ]';
+      }, 500);
+    }
   }
 
   function render() {
     const ws = toMin($('ws').value), we = toMin($('we').value);
     if (we <= ws) return;
     const sd = +$('sd').value, rp = Math.round(+$('rp').value * 60), bf = +$('bf').value;
+    const afks = getAfkBlocks();
     
     $('v-sd').textContent = sd; 
     $('v-rp').textContent = +$('rp').value; 
     $('v-bf').textContent = bf;
     
-    const tw = we - ws, sessions = calc(ws, we, sd, rp, bf);
+    const tw = we - ws;
+    const sessions = calc(ws, we, sd, rp, bf, afks);
+    
     const totalActive = sessions.reduce((s, x) => s + (x.e - x.s), 0);
-    const util = tw > 0 ? Math.round(totalActive / tw * 100) : 0;
+    let totalAfkInWork = 0;
+    for (const a of afks) {
+      totalAfkInWork += Math.max(0, Math.min(a.e, we) - Math.max(a.s, ws));
+    }
+    const realTw = tw - totalAfkInWork;
+    const util = realTw > 0 ? Math.round(totalActive / realTw * 100) : 0;
 
     const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
     const inWork = nowMin >= ws && nowMin < we;
+    const inAfk = afks.some(a => nowMin >= a.s && nowMin < a.e);
     
     // Status Pill
     const sp = $('status-pill');
     if (inWork) {
-      const curSess = sessions.find(s => nowMin >= s.s && nowMin < s.e);
-      const nxtSess = sessions.find(s => s.s > nowMin);
-      if (curSess) { 
-        sp.textContent = `[ACTIVE] T-${fmtD(curSess.e - nowMin)}`; 
-        sp.style.color = 'var(--bg-main)';
-        sp.style.background = 'var(--color-active)';
+      if (inAfk) {
+        sp.textContent = '[AFK] UNAVAILABLE'; 
+        sp.style.color = '#fff';
+        sp.style.background = 'var(--color-danger)';
         sp.style.boxShadow = 'var(--glow)';
-      } else { 
-        sp.textContent = nxtSess ? `[WAIT] NEXT:${toT(nxtSess.s)}` : '[DONE] CYCLE COMPLETE'; 
-        sp.style.color = 'var(--text-muted)';
-        sp.style.background = 'transparent';
-        sp.style.boxShadow = 'none';
+        sp.style.borderColor = 'var(--color-danger)';
+      } else {
+        const curSess = sessions.find(s => nowMin >= s.s && nowMin < s.e);
+        const nxtSess = sessions.find(s => s.s > nowMin);
+        if (curSess) { 
+          sp.textContent = `[ACTIVE] T-${fmtD(curSess.e - nowMin)}`; 
+          sp.style.color = 'var(--bg-main)';
+          sp.style.background = 'var(--color-active)';
+          sp.style.boxShadow = 'var(--glow)';
+          sp.style.borderColor = 'var(--color-active)';
+        } else { 
+          sp.textContent = nxtSess ? `[WAIT] NEXT:${toT(nxtSess.s)}` : '[DONE] CYCLE COMPLETE'; 
+          sp.style.color = 'var(--text-muted)';
+          sp.style.background = 'transparent';
+          sp.style.boxShadow = 'none';
+          sp.style.borderColor = 'currentColor';
+        }
       }
     } else {
-      sp.textContent = '[OFFLINE] SYSTEM HALTED'; 
+      sp.textContent = '[OFFLINE] OUT OF CREDITS'; 
       sp.style.color = 'var(--text-muted)';
       sp.style.background = 'transparent';
       sp.style.boxShadow = 'none';
+      sp.style.borderColor = 'currentColor';
     }
 
     // Stats
     const statsData = [
       ['Allocated', sessions.length],
       ['Execution', fmtD(totalActive)],
-      ['Standby', fmtD(tw - totalActive)],
+      ['Standby', fmtD(tw - totalActive - totalAfkInWork)],
       ['Efficiency', util + '%']
     ];
     $('stats').innerHTML = statsData.map(([l, v]) => 
@@ -507,6 +718,8 @@
 
     // Timeline
     const tl = $('tl'); tl.innerHTML = '';
+    
+    // Render session segments
     let cur = ws;
     for (const s of sessions) {
       if (bf > 0 && cur < s.s) { 
@@ -528,6 +741,18 @@
     }
     if (cur < we) {
        tl.innerHTML += `<div class="seg" style="width:${((we - cur)/tw)*100}%; background:var(--color-cooldown)"></div>`;
+    }
+    
+    // Render AFK overlaps natively on top of standard background
+    for (const a of afks) {
+      if (a.e <= ws || a.s >= we) continue;
+      const aStart = Math.max(a.s, ws);
+      const aEnd = Math.min(a.e, we);
+      const lPct = ((aStart - ws)/tw)*100;
+      const wPct = ((aEnd - aStart)/tw)*100;
+      tl.innerHTML += `<div style="position:absolute;left:${lPct}%;width:${wPct}%;height:100%;
+        background:repeating-linear-gradient(45deg,rgba(0,0,0,0) 0px, rgba(0,0,0,0) 5px, rgba(239,68,68,0.2) 5px, rgba(239,68,68,0.2) 10px), rgba(239,68,68,0.1);
+        border-right:1px solid rgba(239,68,68,0.4); border-left:1px solid rgba(239,68,68,0.4); z-index:5;"></div>`;
     }
 
     // Now Marker
@@ -566,7 +791,6 @@
 
   setInterval(() => {
     const now = new Date();
-    // Re-render every minute when time advances
     if (now.getSeconds() === 0) render();
   }, 1000);
 
@@ -575,8 +799,10 @@
     $(id).addEventListener('change', render);
   });
   
-  // Initial render
-  setTimeout(render, 50); // Small delay to ensure styles are loaded
+  setTimeout(() => {
+    // maybe add one AFK block by default for noon
+    addAfkRow('12:00', '13:00');
+  }, 50);
 </script>
 </body>
 </html>
