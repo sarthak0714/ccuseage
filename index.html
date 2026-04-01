@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code Session Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-main: #050505;
+    --bg-surface: #111111;
+    --bg-hover: #1a1a1a;
+    --border-color: #333;
+    
+    --text-primary: #4ade80; /* Terminal Green */
+    --text-secondary: #888;
+    --text-muted: #555;
+    
+    --color-active: #4ade80;
+    --color-cooldown: #333;
+    --color-partial: #facc15; /* Yellow warning */
+    --color-buffer: #3b82f6; /* Blue */
+    --color-danger: #ef4444;
+    
+    --glow: 0 0 10px rgba(74, 222, 128, 0.2);
+    --glow-strong: 0 0 20px rgba(74, 222, 128, 0.4);
+    
+    --font-mono: 'JetBrains Mono', Consolas, monospace;
+    --radius: 4px;
+  }
+
+  * { box-sizing: border-box; }
+  
+  body {
+    background: var(--bg-main);
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+    margin: 0;
+    padding: 2rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    padding: 2rem;
+    box-shadow: var(--glow);
+    position: relative;
+    overflow: hidden;
+  }
+  
+  /* Scanline effect */
+  .container::after {
+    content: " ";
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    right: 0;
+    background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+    z-index: 99;
+    background-size: 100% 2px, 3px 100%;
+    pointer-events: none;
+  }
+
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .title-group h1 {
+    font-size: 24px;
+    margin: 0 0 5px 0;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    text-shadow: 0 0 8px var(--text-primary);
+  }
+
+  .title-group p {
+    color: var(--text-secondary);
+    font-size: 13px;
+    margin: 0;
+  }
+
+  #status-pill {
+    padding: 6px 12px;
+    border-radius: var(--radius);
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    border: 1px solid currentColor;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: rgba(0,0,0,0.5);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .control-group label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .control-group label span.val {
+    color: var(--text-primary);
+    font-weight: 700;
+  }
+
+  input[type="time"] {
+    background: transparent;
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    padding: 8px;
+    border-radius: var(--radius);
+    font-family: var(--font-mono);
+    outline: none;
+    transition: all 0.2s;
+  }
+
+  input[type="time"]:focus {
+    border-color: var(--text-primary);
+    box-shadow: 0 0 5px rgba(74, 222, 128, 0.3);
+  }
+  
+  input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: invert(1) sepia(1) saturate(5) hue-rotate(80deg);
+    cursor: pointer;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    background: transparent;
+    width: 100%;
+    margin: 10px 0;
+  }
+
+  input[type="range"]:focus { outline: none; }
+  
+  input[type="range"]::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 4px;
+    cursor: pointer;
+    background: var(--border-color);
+    border-radius: 2px;
+  }
+  
+  input[type="range"]::-webkit-slider-thumb {
+    height: 16px;
+    width: 8px;
+    border-radius: 2px;
+    background: var(--text-primary);
+    cursor: pointer;
+    -webkit-appearance: none;
+    margin-top: -6px;
+    box-shadow: var(--glow);
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .stat-card {
+    background: rgba(0,0,0,0.3);
+    border: 1px dashed var(--border-color);
+    padding: 1rem;
+    border-radius: var(--radius);
+    text-align: center;
+  }
+  
+  .stat-val {
+    font-size: 28px;
+    font-weight: 800;
+    margin-bottom: 5px;
+    text-shadow: 0 0 10px rgba(74,222,128,0.5);
+  }
+  
+  .stat-lbl {
+    font-size: 11px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .section-title {
+    font-size: 14px;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .timeline-wrapper {
+    position: relative;
+    margin-bottom: 2.5rem;
+    padding-top: 1.5rem;
+  }
+
+  #hticks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 15px;
+  }
+  
+  .tick {
+    position: absolute;
+    font-size: 10px;
+    color: var(--text-muted);
+    transform: translateX(-50%);
+  }
+  
+  .tick::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 15px;
+    width: 1px;
+    height: 60px;
+    background: var(--border-color);
+    z-index: -1;
+  }
+
+  #tl {
+    height: 48px;
+    background: var(--bg-main);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    display: flex;
+    overflow: hidden;
+    position: relative;
+    box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+  }
+
+  .seg {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    border-right: 1px solid rgba(0,0,0,0.2);
+  }
+
+  #now-marker {
+    position: absolute;
+    top: 15px;
+    width: 2px;
+    height: 52px;
+    background: #fff;
+    box-shadow: 0 0 8px #fff;
+    z-index: 10;
+    pointer-events: none;
+    transition: left 0.5s ease-out;
+  }
+  
+  #now-marker::before {
+    content: "NOW";
+    position: absolute;
+    top: -15px;
+    left: -12px;
+    font-size: 10px;
+    color: #fff;
+    background: #000;
+    padding: 0 4px;
+  }
+
+  .legend {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  
+  .legend-item { display: flex; align-items: center; gap: 8px; }
+  .legend-color { width: 12px; height: 12px; border-radius: 2px; }
+
+  #slist { display: flex; flex-direction: column; gap: 8px; }
+  
+  .session-row {
+    display: grid;
+    grid-template-columns: 50px 140px 80px auto 1fr;
+    align-items: center;
+    gap: 15px;
+    padding: 12px 15px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    transition: all 0.2s;
+  }
+  
+  .session-row.current {
+    background: rgba(74, 222, 128, 0.1);
+    border-color: var(--color-active);
+    box-shadow: inset 0 0 10px rgba(74, 222, 128, 0.1);
+  }
+  
+  .session-row.done { opacity: 0.5; }
+  
+  .s-id { color: var(--text-secondary); font-weight: 700; }
+  .s-time { font-size: 14px; }
+  .s-dur { color: var(--text-secondary); }
+  .badges { display: flex; gap: 8px; }
+  
+  .badge {
+    padding: 2px 6px;
+    border-radius: 2px;
+    font-size: 10px;
+    text-transform: uppercase;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+  
+  .badge.partial { background: rgba(250,204,21,0.2); color: var(--color-partial); border: 1px solid var(--color-partial); }
+  .badge.now { background: rgba(74,222,128,0.2); color: var(--text-primary); border: 1px solid var(--text-primary); box-shadow: var(--glow); }
+
+  .s-reset {
+    text-align: right;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  
+  @media(max-width: 768px) {
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+    .session-row { 
+      grid-template-columns: 1fr; 
+      gap: 8px; 
+      text-align: center; 
+    }
+    .s-reset { text-align: center; }
+    .badges { justify-content: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <div class="title-group">
+      <h1>Claude Code Planner</h1>
+      <p>Terminal UI // Quota Optimizer</p>
+    </div>
+    <div id="status-pill">SYS: STANDBY</div>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Workspace Start</label>
+      <input type="time" id="ws" value="09:00">
+    </div>
+    <div class="control-group">
+      <label>Workspace End</label>
+      <input type="time" id="we" value="18:00">
+    </div>
+    <div class="control-group">
+      <label>Session Max <span class="val"><span id="v-sd">70</span>m</span></label>
+      <input type="range" id="sd" min="30" max="120" value="70" step="5">
+    </div>
+    <div class="control-group">
+      <label>Refresh Cycle <span class="val"><span id="v-rp">5</span>h</span></label>
+      <input type="range" id="rp" min="3" max="8" value="5" step="0.5">
+    </div>
+    <div class="control-group">
+      <label>Warmup Buffer <span class="val"><span id="v-bf">5</span>m</span></label>
+      <input type="range" id="bf" min="0" max="30" value="5" step="1">
+    </div>
+  </div>
+
+  <div class="stats-grid" id="stats">
+    <!-- Generated stats -->
+  </div>
+
+  <div class="section-title">
+    <span>Execution Timeline</span>
+    <span style="font-size:10px;color:var(--text-muted)">[REALTIME]</span>
+  </div>
+  
+  <div class="timeline-wrapper">
+    <div id="hticks"></div>
+    <div id="tl"></div>
+    <div id="now-marker"></div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-color" style="background:var(--color-active)"></div> Active Code</div>
+    <div class="legend-item"><div class="legend-color" style="background:var(--color-cooldown)"></div> Cooldown</div>
+    <div class="legend-item"><div class="legend-color" style="background:var(--color-partial)"></div> Truncated</div>
+    <div class="legend-item"><div class="legend-color" style="background:var(--color-buffer)"></div> Init Step</div>
+  </div>
+
+  <div class="section-title">Session Manifest</div>
+  <div id="slist"></div>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const toMin = t => { if (!t) return 0; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const toT = m => { m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+  const fmtD = m => { const h = Math.floor(m / 60), mn = m % 60; return h > 0 ? `${h}h${mn > 0 ? ' ' + mn + 'm' : ''}` : mn + 'm'; };
+
+  function calc(ws, we, sd, rp, bf) {
+    const out = []; let q = ws;
+    while (q < we) {
+      const s = q + bf;
+      if (s >= we) break;
+      const e = Math.min(s + sd, we);
+      out.push({ s, e, partial: (e - s) < sd, q, resetAt: q + rp, idx: out.length + 1 });
+      q += rp;
+    }
+    return out;
+  }
+
+  function render() {
+    const ws = toMin($('ws').value), we = toMin($('we').value);
+    if (we <= ws) return;
+    const sd = +$('sd').value, rp = Math.round(+$('rp').value * 60), bf = +$('bf').value;
+    
+    $('v-sd').textContent = sd; 
+    $('v-rp').textContent = +$('rp').value; 
+    $('v-bf').textContent = bf;
+    
+    const tw = we - ws, sessions = calc(ws, we, sd, rp, bf);
+    const totalActive = sessions.reduce((s, x) => s + (x.e - x.s), 0);
+    const util = tw > 0 ? Math.round(totalActive / tw * 100) : 0;
+
+    const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+    const inWork = nowMin >= ws && nowMin < we;
+    
+    // Status Pill
+    const sp = $('status-pill');
+    if (inWork) {
+      const curSess = sessions.find(s => nowMin >= s.s && nowMin < s.e);
+      const nxtSess = sessions.find(s => s.s > nowMin);
+      if (curSess) { 
+        sp.textContent = `[ACTIVE] T-${fmtD(curSess.e - nowMin)}`; 
+        sp.style.color = 'var(--bg-main)';
+        sp.style.background = 'var(--color-active)';
+        sp.style.boxShadow = 'var(--glow)';
+      } else { 
+        sp.textContent = nxtSess ? `[WAIT] NEXT:${toT(nxtSess.s)}` : '[DONE] CYCLE COMPLETE'; 
+        sp.style.color = 'var(--text-muted)';
+        sp.style.background = 'transparent';
+        sp.style.boxShadow = 'none';
+      }
+    } else {
+      sp.textContent = '[OFFLINE] SYSTEM HALTED'; 
+      sp.style.color = 'var(--text-muted)';
+      sp.style.background = 'transparent';
+      sp.style.boxShadow = 'none';
+    }
+
+    // Stats
+    const statsData = [
+      ['Allocated', sessions.length],
+      ['Execution', fmtD(totalActive)],
+      ['Standby', fmtD(tw - totalActive)],
+      ['Efficiency', util + '%']
+    ];
+    $('stats').innerHTML = statsData.map(([l, v]) => 
+      `<div class="stat-card">
+        <div class="stat-val">${v}</div>
+        <div class="stat-lbl">${l}</div>
+      </div>`).join('');
+
+    // Ticks
+    const ht = $('hticks'); ht.innerHTML = '';
+    for (let m = ws; m <= we; m += 60) {
+      const pct = ((m - ws) / tw) * 100;
+      ht.innerHTML += `<div class="tick" style="left:${pct}%;">${toT(m)}</div>`;
+    }
+
+    // Timeline
+    const tl = $('tl'); tl.innerHTML = '';
+    let cur = ws;
+    for (const s of sessions) {
+      if (bf > 0 && cur < s.s) { 
+        tl.innerHTML += `<div class="seg" style="width:${((s.s - cur)/tw)*100}%; background:var(--color-buffer)"></div>`;
+        cur = s.s; 
+      }
+      const isPart = s.partial;
+      const bg = isPart ? 'var(--color-partial)' : 'var(--color-active)';
+      const tc = isPart ? '#000' : 'var(--bg-main)';
+      const wPct = ((s.e - s.s)/tw)*100;
+      tl.innerHTML += `<div class="seg" style="width:${wPct}%; background:${bg}; color:${tc};">${wPct > 4 ? 'S'+s.idx : ''}</div>`;
+      cur = s.e;
+      
+      const cdEnd = Math.min(s.resetAt, we);
+      if (cdEnd > cur) { 
+        tl.innerHTML += `<div class="seg" style="width:${((cdEnd - cur)/tw)*100}%; background:var(--color-cooldown)"></div>`;
+        cur = cdEnd; 
+      }
+    }
+    if (cur < we) {
+       tl.innerHTML += `<div class="seg" style="width:${((we - cur)/tw)*100}%; background:var(--color-cooldown)"></div>`;
+    }
+
+    // Now Marker
+    const nm = $('now-marker');
+    if (inWork) {
+      nm.style.display = 'block';
+      nm.style.left = ((nowMin - ws) / tw * 100) + '%';
+    } else { nm.style.display = 'none'; }
+
+    // Session List
+    $('slist').innerHTML = sessions.length === 0
+      ? '<div style="color:var(--color-danger);text-align:center;padding:2rem;">[ERR] NO SESSIONS IN WINDOW</div>'
+      : sessions.map(s => {
+        const cdLen = Math.max(0, Math.min(s.resetAt, we) - s.e);
+        const isNow = nowMin >= s.s && nowMin < s.e;
+        const done = nowMin >= s.e;
+        
+        let cls = 'session-row';
+        if (isNow) cls += ' current';
+        if (done && !isNow) cls += ' done';
+        
+        return `<div class="${cls}">
+          <div class="s-id">S${String(s.idx).padStart(2,'0')}</div>
+          <div class="s-time">${toT(s.s)} <span style="color:var(--text-muted)">→</span> ${toT(s.e)}</div>
+          <div class="s-dur">${fmtD(s.e - s.s)}</div>
+          <div class="badges">
+            ${s.partial ? `<span class="badge partial">TRUNC</span>` : ''}
+            ${isNow ? `<span class="badge now">EXEC</span>` : ''}
+          </div>
+          <div class="s-reset">
+            NEXT INIT: ${toT(s.resetAt)} ${cdLen > 0 ? `<br><span style="color:var(--text-muted)">CD: ${fmtD(cdLen)}</span>` : ''}
+          </div>
+        </div>`;
+      }).join('');
+  }
+
+  setInterval(() => {
+    const now = new Date();
+    // Re-render every minute when time advances
+    if (now.getSeconds() === 0) render();
+  }, 1000);
+
+  ['ws', 'we', 'sd', 'rp', 'bf'].forEach(id => {
+    $(id).addEventListener('input', render);
+    $(id).addEventListener('change', render);
+  });
+  
+  // Initial render
+  setTimeout(render, 50); // Small delay to ensure styles are loaded
+</script>
+</body>
+</html>
