@@ -3,10 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Claude Code Session Planner</title>
+<title>CC Optimal Window</title>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
+    color-scheme: dark;
+    
     --bg-main: #050505;
     --bg-surface: #111111;
     --bg-hover: #1a1a1a;
@@ -172,8 +174,12 @@
   }
   
   input[type="time"]::-webkit-calendar-picker-indicator {
-    filter: invert(1) sepia(1) saturate(5) hue-rotate(80deg);
     cursor: pointer;
+    opacity: 0.8;
+    transition: opacity 0.2s;
+  }
+  input[type="time"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
   }
 
   input[type="range"] {
@@ -417,15 +423,32 @@
   }
   .btn-add:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-primary); border-style: solid; }
   
-  @media(max-width: 768px) {
-    .stats-grid { grid-template-columns: 1fr 1fr; }
+  @media(max-width: 600px) {
+    body { padding: 0.5rem; }
+    .container { padding: 1rem; }
+    .header { flex-direction: column; align-items: stretch; gap: 1rem; text-align: center; }
+    .header > div { justify-content: center; flex-wrap: wrap; }
+    .title-group h1 { font-size: 20px; }
+    .controls { grid-template-columns: 1fr; padding: 1rem; gap: 1rem; }
+    .stats-grid { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .stat-card { padding: 0.75rem; }
+    .stat-val { font-size: 20px; }
+    .legend { flex-wrap: wrap; justify-content: center; gap: 1rem; }
+    .tick:nth-child(even) { display: none; }
     .session-row { 
-      grid-template-columns: 1fr; 
-      gap: 8px; 
-      text-align: center; 
+      grid-template-columns: auto 1fr auto; 
+      gap: 6px 12px; 
+      text-align: left; 
+      padding: 10px;
     }
-    .s-reset { text-align: center; }
-    .badges { justify-content: center; }
+    .s-id { grid-column: 1; grid-row: 1; }
+    .s-time { grid-column: 2; grid-row: 1; font-size: 13px; }
+    .badges { grid-column: 3; grid-row: 1; justify-content: flex-end; }
+    .s-dur { grid-column: 1; grid-row: 2; font-size: 11px; }
+    .s-reset { grid-column: 2 / 4; grid-row: 2; text-align: right; font-size: 11px; }
+    .s-reset br { display: none; }
+    .s-reset span { display: inline-block; margin-left: 5px; }
+    .seg { font-size: 9px; }
   }
 </style>
 </head>
@@ -434,7 +457,7 @@
 <div class="container">
   <div class="header">
     <div class="title-group">
-      <h1>Claude Code Planner</h1>
+      <h1>CC Optimal Window</h1>
     </div>
     <div style="display:flex; gap:15px; align-items:center;">
       <button id="btn-opt" onclick="optimize()">[ OPTIMIZE ]</button>
@@ -444,16 +467,16 @@
 
   <div class="controls">
     <div class="control-group">
-      <label>Workspace Start</label>
+      <label>Start</label>
       <input type="time" id="ws" value="09:00">
     </div>
     <div class="control-group">
-      <label>Workspace End</label>
+      <label>End</label>
       <input type="time" id="we" value="18:00">
     </div>
     <div class="control-group">
-      <label>Session Max <span class="val"><span id="v-sd">70</span>m</span></label>
-      <input type="range" id="sd" min="30" max="120" value="70" step="5">
+      <label>Code Session Max <span class="val"><span id="v-sd">70</span>m</span></label>
+      <input type="range" id="sd" min="30" max="300" value="70" step="5">
     </div>
     <div class="control-group">
       <label>Refresh Cycle <span class="val"><span id="v-rp">5</span>h</span></label>
@@ -722,6 +745,10 @@
     // Render session segments
     let cur = ws;
     for (const s of sessions) {
+      if (cur < s.q) {
+        tl.innerHTML += `<div class="seg" style="width:${((s.q - cur)/tw)*100}%; background:transparent"></div>`;
+        cur = s.q;
+      }
       if (bf > 0 && cur < s.s) { 
         tl.innerHTML += `<div class="seg" style="width:${((s.s - cur)/tw)*100}%; background:var(--color-buffer)"></div>`;
         cur = s.s; 
